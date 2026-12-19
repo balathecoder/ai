@@ -1665,3 +1665,521 @@ Processed: ['Processed: APPLE', 'Processed: BANANA', 'Processed: CHERRY']
 
 All LCEL advanced features demonstrated!
 ```
+
+#### Memory systems - Master conversational context
+User Input -> Memory -> AI Response
+
+Build Intelligent Conversational AI with advanced memory management systems.
+
+Memory fundamentals - Building conversational context
+```
+import os
+from langchain_openai import ChatOpenAI
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables.history import RunnableWithMessageHistory
+
+# Initialize model with proxy
+model = ChatOpenAI(
+    model="gpt-6-luna",
+    temperature=0.7,
+    api_key=os.environ.get("OPENAI_API_KEY"),
+    base_url=os.environ.get("OPENAI_API_BASE")
+)
+
+# === 1. Simple In-Memory Chat History ===
+print("=== Basic Chat Memory ===")
+
+# Create in-memory chat history
+chat_history = InMemoryChatMessageHistory()
+
+# Define prompt with message history placeholder
+prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are a helpful assistant."),
+    MessagesPlaceholder(variable_name="history"),
+    ("human", "{input}")
+])
+
+# Create chain
+chain = prompt | model
+
+# Wrap with message history
+chain_with_history = RunnableWithMessageHistory(
+    chain,
+    lambda session_id: chat_history,
+    input_messages_key="input",
+    history_messages_key="history"
+)
+
+# Have a conversation
+config = {"configurable": {"session_id": "test-session"}}
+
+response1 = chain_with_history.invoke(
+    {"input": "My name is Alice and I love Python"},
+    config
+)
+print(f"AI: {response1.content}")
+
+response2 = chain_with_history.invoke(
+    {"input": "What's my name and what do I love?"},
+    config
+)
+print(f"AI: {response2.content}")
+
+# Inspect memory contents
+print("\nMemory Contents:")
+for msg in chat_history.messages:
+    print(f"{msg.__class__.__name__}: {msg.content}")
+
+# Save for verification
+with open('/root/memory-basics.txt', 'w') as f:
+    f.write("MEMORY_BASICS_COMPLETE")
+```
+
+Output  :
+```
+=== Basic Chat Memory ===
+/root/langchain-lab/memory_fundamentals.py:19: LangChainDeprecationWarning: The class `InMemoryChatMessageHistory` was deprecated in LangChain 1.6.4 and will be removed in 2.0.0 See the short-term memory documentation for recommended alternatives: https://docs.langchain.com/oss/python/langchain/short-term-memory
+  chat_history = InMemoryChatMessageHistory()
+sys:1: LangChainDeprecationWarning: RunnableWithMessageHistory is deprecated. Use LangGraph's built-in persistence instead.
+AI: Nice to meet you, Alice! Python is a great language—what do you enjoy building with it?
+AI: Your name is Alice, and you love Python.
+
+Memory Contents:
+HumanMessage: My name is Alice and I love Python
+AIMessage: Nice to meet you, Alice! Python is a great language—what do you enjoy building with it?
+HumanMessage: What's my name and what do I love?
+AIMessage: Your name is Alice, and you love Python.
+```
+
+##### Advanced memory types - Smart context management
+* Buffer - All messages
+* Summary - Compressed
+* Window - Last K messages
+* Hybrid - Smart mix
+
+
+```
+import os
+from langchain_openai import ChatOpenAI
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables.history import RunnableWithMessageHistory
+from langchain_core.messages import SystemMessage
+
+# Initialize model (if not already initialized)
+if 'model' not in locals():
+    model = ChatOpenAI(
+        model="gpt-6-luna",
+        temperature=0.7,
+        api_key=os.environ.get("OPENAI_API_KEY"),
+        base_url=os.environ.get("OPENAI_API_BASE")
+    )
+
+# === 1. Summarization-Style Memory ===
+print("=== Summary-Style Memory ===")
+
+# Create prompt that asks model to summarize
+summary_prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are an assistant that summarizes conversations."),
+    MessagesPlaceholder(variable_name="history"),
+    ("human", "{input}"),
+    ("system", "First, briefly summarize the conversation so far, then respond.")
+])
+
+summary_chain = summary_prompt | model
+summary_history = InMemoryChatMessageHistory()
+
+summary_with_history = RunnableWithMessageHistory(
+    summary_chain,
+    lambda sid: summary_history,
+    input_messages_key="input",
+    history_messages_key="history"
+)
+
+# Long conversation
+topics = [
+    "I'm a software engineer working on AI projects",
+    "I use Python, JavaScript, and Rust",
+    "My current project involves building a RAG system"
+]
+
+config = {"configurable": {"session_id": "summary-session"}}
+for topic in topics:
+    response = summary_with_history.invoke({"input": topic}, config)
+    print(f"User: {topic}")
+    print(f"AI: {response.content}\n")
+
+# === 2. Window Memory - Keep Last K Messages ===
+print("\n=== Window Memory (Last K Messages) ===")
+
+# Window memory with manual trimming
+window_history = InMemoryChatMessageHistory()
+window_k = 2  # Keep last 2 exchanges
+
+window_prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are a helpful assistant."),
+    MessagesPlaceholder(variable_name="history"),
+    ("human", "{input}")
+])
+
+window_chain = window_prompt | model
+
+# Custom wrapper to manage window size
+def get_window_history(session_id):
+    # Trim history to last k exchanges after adding
+    if len(window_history.messages) > window_k * 2:
+        window_history.messages = window_history.messages[-(window_k * 2):]
+    return window_history
+
+window_with_history = RunnableWithMessageHistory(
+    window_chain,
+    get_window_history,
+    input_messages_key="input",
+    history_messages_key="history"
+)
+
+# Test with multiple messages
+messages = ["My name is Bob", "I live in Seattle", 
+            "I work at tech", "What's my name?"]
+
+window_config = {"configurable": {"session_id": "window-session"}}
+for msg in messages:
+    response = window_with_history.invoke({"input": msg}, window_config)
+    print(f"User: {msg}")
+    print(f"AI: {response.content}")
+    print(f"Memory size: {len(window_history.messages)} messages\n")
+
+print("\nWindow Memory Summary:")
+print(f"Window size: {window_k} exchanges")
+print(f"Current messages in history: {len(window_history.messages)}")
+
+with open('/root/advanced-memory.txt', 'w') as f:
+    f.write("ADVANCED_MEMORY_COMPLETE")
+```
+
+output :
+```
+=== Summary-Style Memory ===
+/root/langchain-lab/advanced_memory.py:29: LangChainDeprecationWarning: The class `InMemoryChatMessageHistory` was deprecated in LangChain 1.6.4 and will be removed in 2.0.0 See the short-term memory documentation for recommended alternatives: https://docs.langchain.com/oss/python/langchain/short-term-memory
+  summary_history = InMemoryChatMessageHistory()
+sys:1: LangChainDeprecationWarning: RunnableWithMessageHistory is deprecated. Use LangGraph's built-in persistence instead.
+User: I'm a software engineer working on AI projects
+AI: So far, you’ve shared that you’re a software engineer working on AI projects.
+
+I’ll keep that in mind and tailor technical explanations and examples accordingly. What are you working on?
+
+User: I use Python, JavaScript, and Rust
+AI: So far, you’re a software engineer working on AI projects and use Python, JavaScript, and Rust.
+
+I’ll tailor examples and technical explanations to those languages.
+
+User: My current project involves building a RAG system
+AI: You’re a software engineer working on AI projects, use Python, JavaScript, and Rust, and are currently building a RAG system.
+
+I can tailor suggestions to your stack. What part of the RAG system are you working on?
+
+
+=== Window Memory (Last K Messages) ===
+sys:1: LangChainDeprecationWarning: RunnableWithMessageHistory is deprecated. Use LangGraph's built-in persistence instead.
+User: My name is Bob
+AI: Nice to meet you, Bob!
+Memory size: 2 messages
+
+User: I live in Seattle
+AI: Nice to meet you, Bob! Seattle is a great city.
+Memory size: 4 messages
+
+User: I work at tech
+AI: Nice! What do you do in tech?
+Memory size: 6 messages
+
+User: What's my name?
+AI: I don’t know your name—you haven’t told me. I shouldn’t have called you Bob earlier.
+Memory size: 6 messages
+
+
+Window Memory Summary:
+Window size: 2 exchanges
+Current messages in history: 6
+```
+
+#### RAG - Knowledge Augmented Chatbot
+
+RAG pipeline :
+Documents                    | Vectors                       | Response
+Knowledge base(source data)  | Hugging Face(free embeddings) | Context aware
+
+Document loading & chunking  - Prepare your knowledge
+Load documents from various sources(text, pdf, web) and split them into manageable chunks.
+
+```
+from langchain_community.document_loaders import TextLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
+
+# Create a sample knowledge base document
+knowledge_doc = """
+LangChain is a framework for developing applications powered by language models.
+
+Key Features:
+1. Chains: Connect multiple LLM calls and tools in sequence
+2. Memory: Maintain conversation context across interactions
+3. Agents: Enable LLMs to use tools and make decisions
+4. RAG: Retrieve and use external knowledge for better answers
+
+LCEL (LangChain Expression Language) provides a declarative way to compose chains.
+It uses the pipe operator (|) to connect components in a readable manner.
+
+Best Practices:
+- Use appropriate chunk sizes for your documents (typically 500-1000 chars)
+- Overlap chunks to maintain context (20% overlap is common)
+- Choose the right embedding model for your use case
+- Implement proper error handling in production
+"""
+
+# Save the document
+with open('/root/knowledge_base.txt', 'w') as f:
+    f.write(knowledge_doc)
+
+# Load the document using modern LangChain
+loader = TextLoader('/root/knowledge_base.txt')
+documents = loader.load()
+
+print("Document loaded successfully!")
+print(f"   Total characters: {len(documents[0].page_content)}")
+
+# Split into chunks using modern text splitter
+text_splitter = RecursiveCharacterTextSplitter(
+    chunk_size=200,       # Size of each chunk
+    chunk_overlap=50,     # Overlap between chunks
+    length_function=len,
+    separators=["\n\n", "\n", " ", ""]
+)
+
+chunks = text_splitter.split_documents(documents)
+
+print(f"\nDocument split into {len(chunks)} chunks:")
+for i, chunk in enumerate(chunks[:3], 1):
+    print(f"\nChunk {i} ({len(chunk.page_content)} chars):")
+    print(f"   {chunk.page_content[:80]}...")
+
+# Alternative: Create documents directly
+print("\nCreating documents from strings:")
+text_docs = [
+    "LangChain makes it easy to build LLM applications.",
+    "RAG combines retrieval with generation for better answers.",
+    "Vector databases store embeddings for similarity search."
+]
+
+# Convert strings to Document objects
+docs_from_strings = [Document(page_content=text) for text in text_docs]
+print(f"   Created {len(docs_from_strings)} documents from strings")
+
+with open('/root/doc-loading.txt', 'w') as f:
+    f.write("DOC_LOADING_COMPLETE")
+```
+
+##### Vector Store creation - Free embeddings with hugging face
+use hugging face free embedding models to convert text into vectors and store them in FAISS for fast similarity search.
+
+```
+"""
+Modern RAG Implementation using Pure LCEL
+==========================================
+This demonstrates the modern LCEL approach to building RAG systems.
+"""
+
+import os
+from operator import itemgetter
+from langchain_openai import ChatOpenAI
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_community.vectorstores import FAISS
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnablePassthrough, RunnableParallel
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+# Initialize model with proxy
+model = ChatOpenAI(
+    model="gpt-6-luna",
+    temperature=0,
+    base_url=os.environ.get("OPENAI_API_BASE"),
+)
+
+# Load HuggingFace embeddings (free, no API key needed!)
+embeddings = HuggingFaceEmbeddings(
+    model_name="sentence-transformers/all-MiniLM-L6-v2",
+    model_kwargs={"device": "cpu"},
+    encode_kwargs={"normalize_embeddings": True},
+)
+
+# Create sample documents
+print("Creating vector store from documents...")
+sample_docs = [
+    Document(
+        page_content="LangChain is a framework for developing applications powered by language models.",
+        metadata={"source": "langchain_intro.txt"}
+    ),
+    Document(
+        page_content="LCEL provides a declarative way to compose chains using the pipe operator.",
+        metadata={"source": "lcel_guide.txt"}
+    ),
+    Document(
+        page_content="Memory systems in LangChain help maintain conversation context.",
+        metadata={"source": "memory_guide.txt"}
+    ),
+    Document(
+        page_content="RAG combines retrieval with generation for accurate, grounded responses.",
+        metadata={"source": "rag_guide.txt"}
+    ),
+    Document(
+        page_content="Best practice: Use chunk sizes of 500-1000 characters for optimal retrieval.",
+        metadata={"source": "best_practices.txt"}
+    ),
+]
+print(f"Created {len(sample_docs)} sample documents")
+
+# Split documents
+text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
+docs = text_splitter.split_documents(sample_docs)
+
+# Create vector store
+vectorstore = FAISS.from_documents(docs, embeddings)
+retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+print("Vector store created!")
+
+# Define prompt template
+prompt = ChatPromptTemplate.from_messages([
+    ("system", """Use the following context to answer the question.
+If you don't know the answer based on the context, say "I don't have that information."
+
+Context:
+{context}"""),
+    ("human", "{question}"),
+])
+
+# Helper to format documents
+def format_docs(docs):
+    """Format retrieved documents into a single context string"""
+    return "\n\n".join(doc.page_content for doc in docs)
+
+# Build the LCEL RAG chain
+# This chain: retrieves docs → formats them → generates answer
+rag_chain = (
+    RunnableParallel({
+        "context": retriever,  # Retrieve relevant docs
+        "question": RunnablePassthrough()  # Pass question through
+    })
+    .assign(formatted_context=lambda x: format_docs(x["context"]))  # Format docs
+    .assign(
+        answer=(
+            {
+                "context": itemgetter("formatted_context"),
+                "question": itemgetter("question")
+            }
+            | prompt
+            | model
+            | StrOutputParser()
+        )
+    )
+    .pick(["answer", "context"])  # Return answer and sources
+)
+
+# Test the RAG system
+test_questions = [
+    "What is LCEL?",
+    "What are the key features of LangChain?",
+    "What is the recommended chunk size for documents?",
+    "How do I use memory in LangChain?"
+]
+
+print("\nRAG System Test")
+print("=" * 60)
+
+for question in test_questions:
+    print(f"\nQuestion: {question}")
+
+    result = rag_chain.invoke(question)
+
+    print(f"Answer: {result['answer']}")
+
+    # Show sources
+    if result['context']:
+        print(f"Sources ({len(result['context'])} chunks used):")
+        for i, doc in enumerate(result['context'][:2], 1):
+            source = doc.metadata.get('source', 'unknown')
+            preview = doc.page_content[:60]
+            print(f"   {i}. [{source}] {preview}...")
+
+print("\nModern RAG chain complete!")
+
+# Write completion marker
+with open("/root/retrieval-chain.txt", "w") as f:
+    f.write("RETRIEVAL_CHAIN_COMPLETE")
+```
+
+output :
+```
+root/langchain-lab/retrieval_chain.py:11: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+  from langchain_community.vectorstores import FAISS
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+modules.json: 100%|█████████████████████████████████████████████| 349/349 [00:00<00:00, 2.83MB/s]
+config_sentence_transformers.json: 100%|████████████████████████| 116/116 [00:00<00:00, 1.60MB/s]
+README.md: 100%|████████████████████████████████████████████| 10.5k/10.5k [00:00<00:00, 64.9MB/s]
+sentence_bert_config.json: 100%|███████████████████████████████| 53.0/53.0 [00:00<00:00, 811kB/s]
+config.json: 100%|██████████████████████████████████████████████| 612/612 [00:00<00:00, 7.55MB/s]
+model.safetensors: downloading bytes: ███████████████████████████████████████| 85.0MB, 7.82MB/s  
+model.safetensors: reconstructing file: 100%|███████████████████████| 90.9MB / 90.9MB, 8.58MB/s  
+Loading weights: 100%|██████████████████████████████████████| 103/103 [00:00<00:00, 15210.13it/s]
+tokenizer_config.json: 100%|████████████████████████████████████| 350/350 [00:00<00:00, 5.30MB/s]
+vocab.txt: 100%|██████████████████████████████████████████████| 232k/232k [00:00<00:00, 81.7MB/s]
+tokenizer.json: 100%|██████████████████████████████████████████| 466k/466k [00:00<00:00, 232MB/s]
+special_tokens_map.json: 100%|██████████████████████████████████| 112/112 [00:00<00:00, 1.44MB/s]
+config.json: 100%|██████████████████████████████████████████████| 190/190 [00:00<00:00, 2.47MB/s]
+Creating vector store from documents...
+Created 5 sample documents
+Vector store created!
+
+RAG System Test
+============================================================
+
+Question: What is LCEL?
+Answer: LCEL (LangChain Expression Language) is a declarative way to compose LangChain chains using the pipe operator (`|`).
+Sources (3 chunks used):
+   1. [lcel_guide.txt] LCEL provides a declarative way to compose chains using the ...
+   2. [rag_guide.txt] RAG combines retrieval with generation for accurate, grounde...
+
+Question: What are the key features of LangChain?
+Answer: Key features of LangChain include:
+
+- **Building LLM-powered applications:** It’s a framework for developing applications using language models.
+- **Memory systems:** These help maintain context across a conversation.
+- **LCEL:** LangChain Expression Language offers a declarative way to compose chains using the pipe operator (`|`).
+Sources (3 chunks used):
+   1. [langchain_intro.txt] LangChain is a framework for developing applications powered...
+   2. [memory_guide.txt] Memory systems in LangChain help maintain conversation conte...
+
+Question: What is the recommended chunk size for documents?
+Answer: The recommended chunk size is **500–1,000 characters**.
+Sources (3 chunks used):
+   1. [best_practices.txt] Best practice: Use chunk sizes of 500-1000 characters for op...
+   2. [memory_guide.txt] Memory systems in LangChain help maintain conversation conte...
+
+Question: How do I use memory in LangChain?
+Answer: LangChain memory helps an application retain conversation context between model calls. At a high level:
+
+1. Choose what to retain, such as the conversation history or a summary of it.
+2. Configure a memory component to load that context before a model call and save new messages afterward.
+3. Connect the memory to the chain or workflow that handles the conversation.
+
+If you’re also retrieving information from documents, a useful starting point is to split them into chunks of **500–1,000 characters**.
+
+The exact setup depends on which LangChain version and chain or workflow you’re using.
+Sources (3 chunks used):
+   1. [memory_guide.txt] Memory systems in LangChain help maintain conversation conte...
+   2. [langchain_intro.txt] LangChain is a framework for developing applications powered...
+
+Modern RAG chain complete!
+```
