@@ -336,3 +336,404 @@ ChromaDB + Embeddings = Your documents become semantically searchable in millise
 
 ### Build Vector Store
 Create Chromadb with LangChain
+
+ChromaDB production vector databases used by real companies.
+```
+import os
+import tempfile
+from typing import List
+
+from langchain_community.vectorstores import Chroma
+
+from langchain_huggingface import HuggingFaceEmbeddings
+
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
+
+def main():
+    print("Building Vector Store with Chroma DB")
+
+    embeddings = HuggingFaceEmbeddings(
+        model_name="all-MiniLM-L6-v2",
+        model_kwargs={"device":"cpu"},
+        encode_kwargs={'normalize_embeddings':True}
+    )
+
+    print("Embedding model loaded")
+
+
+    # Sample TechDocs documents
+    documents_text = [
+        """Remote Work Policy: Employees can work from home up to 3 days per week.
+        VPN access required. Core hours 10 AM - 3 PM local time. Manager approval needed.""",
+
+        """Office Benefits: Free lunch on Tuesdays and Thursdays. Gym membership reimbursement
+        up to $50/month. Annual learning budget of $2000 for courses and conferences.""",
+
+        """Vacation Policy: 15 days PTO for first year, 20 days after 2 years.
+        Sick leave separate - 10 days per year. Holidays follow local calendar.""",
+
+        """Security Guidelines: Two-factor authentication required for all accounts.
+        Password changes every 90 days. No sharing of credentials. Report incidents immediately.""",
+
+        """Dress Code: Business casual Monday-Thursday. Casual Fridays allow jeans.
+        Client meetings require business formal. Work from home has no dress requirements."""
+    ]
+
+
+    documents = []
+
+    for i, text in enumerate(documents_text):
+        doc = Document(
+            page_content=text,
+            metadata={
+                "source": f"handbook_section_{i+1}",
+                "type": "policy",
+                "id": i,
+            }
+        )
+        documents.append(doc)
+
+    print(f"Processing {len(documents)} documents...")
+
+    text_splitter = RecursiveCharacterTextSplitter(
+        chunk_size=200,
+        chunk_overlap=50
+    )
+
+    splits = text_splitter.split_documents(documents)
+    print(f"Created {len(splits)} chunks")
+
+    print("\nBuild ChromaDB vector store...")
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        vectorstore = Chroma.from_documents(
+            documents=splits,
+            embedding=embeddings,
+            persist_directory=temp_dir,
+            collection_name="techdocs"
+        )
+    
+    print(f"\nVector store created with {vectorstore._collection.count()} vectors")
+
+    print("\nTesting Vector store :")
+    print("-"*40)
+
+    test_queries = [
+        "Can I work from home?",
+        "What's the dress code for Friday?",
+        "How many vacation days do I get?"
+    ]
+
+    for query in test_queries:
+        print(f"\n Query: '{query}'")
+        results = vectorstore.similarity_search(query, k=1)
+        if results:
+            print(f"Best match: {results[0].page_content[:100]}...")
+            print(f"Source : {results[0].metadata.get('source','unknown')}")
+
+    
+    print("What we built:")
+    print("* Production ready database")
+    print("* Semantic search capability")
+    print("* Metadata for filtering")
+    print("* Persistent storage support")
+    print("* Ready for RAG applications")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+output :
+```
+Building Vector Store with Chroma DB
+Embedding model loaded
+Processing 5 documents...
+Created 5 chunks
+
+Build ChromaDB vector store...
+
+Vector store created with 5 vectors
+
+Testing Vector store :
+----------------------------------------
+
+ Query: 'Can I work from home?'
+Best match: Remote Work Policy: Employees can work from home up to 3 days per week.
+        VPN access required....
+Source : handbook_section_1
+
+ Query: 'What's the dress code for Friday?'
+Best match: Dress Code: Business casual Monday-Thursday. Casual Fridays allow jeans.
+        Client meetings req...
+Source : handbook_section_5
+
+ Query: 'How many vacation days do I get?'
+Best match: Vacation Policy: 15 days PTO for first year, 20 days after 2 years.
+        Sick leave separate - 10...
+Source : handbook_section_3
+What we built:
+* Production ready database
+* Semantic search capability
+* Metadata for filtering
+* Persistent storage support
+* Ready for RAG applications
+```
+
+### What is Semantic search
+
+The culmination of everything you have learned, a search system that understands meaning, not just keywords.
+
+* Traditional search : matches exact words(fails 60% of time)
+* Semantic search : Understands intent(95% of success rate)
+
+The complete pipeline :
+```
+User Query: "Can I work from home?"
+   |
+   \/
+Embedding ( Task 1 )
+Convert to vector ( 0.2, 0.8, ... )
+   |
+   \/
+Vector Search ( Task 3 )
+Find similar vectors in ChromaDB
+   |
+   \/
+Retrieve Chunks
+Get relevant document pieces
+   |
+   \/
+Rank & Return
+"Remote work policy allows 3 days/week"
+```
+
+Why Semantic search wins :
+* Understands synonyms : "WFH" = "remote work" = "work from home"
+* Cross languages : Works across languages
+* Context aware : Understands "java" (coffee) vs "java" (programming)
+* Lightning fast : Millisecond responses on millions of docs.
+
+Going to build production ready semantic search engine that tech giants use for documentation, support and knowledge management.
+
+```
+import os
+import tempfile
+from typing import List
+
+from langchain_community.vectorstores import Chroma
+
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_core.documents import Document
+
+def build_search_engine():
+    print("Semantic Search Implementation")
+    print("="*40)
+
+    # Initialize embeddings
+    embeddings = HuggingFaceEmbeddings(
+        model_name="all-MiniLM-L6-v2",
+        model_kwargs={"device":"cpu"},
+        encode_kwargs={"normalize_embeddings":True}
+    )
+
+    # TechDocs complete knowledge base
+    knowledge_base = [
+        "Remote work policy allows employees to work from home up to 3 days per week with manager approval.",
+        "Dress code is business casual Monday-Thursday. Jeans are permitted on Fridays only.",
+        "Annual performance reviews happen in December with mid-year check-ins in June.",
+        "Health insurance covers employee and dependents with company paying 80% of premiums.",
+        "401k retirement plan includes company match up to 6% of salary.",
+        "Vacation policy provides 15 days PTO first year, increasing to 20 days after 2 years.",
+        "Sick leave is separate from vacation with 10 days allocated annually.",
+        "Training budget of $2000 per employee for professional development courses.",
+        "Office provides free lunch on Tuesdays and Thursdays for all employees.",
+        "Parking is free for all employees in the company garage.",
+        "Work hours are flexible but core hours 10 AM to 3 PM are required.",
+        "Security policy requires password changes every 90 days and two-factor authentication."
+    ]
+
+    # Convert to documents
+    documents = [Document(page_content=text, metadata={"id":i}) 
+                    for i, text in enumerate(knowledge_base)]
+    
+    print("Loading documents into Vector store...")
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        vectorstore = Chroma.from_documents(
+            documents=documents,
+            embedding=embeddings,
+            persist_directory=temp_dir
+        )
+
+        print("Vector store ready")
+
+        # 1:Set a search query
+        search_query = "work from home policy"
+
+        # Set number of results
+        k = 3
+
+        print(f"searching for : '{search_query}'")
+        print(f"Returning top {k} results")
+        print("-"*40)
+
+        # Basic similarity search
+        results = vectorstore.similarity_search(search_query,k=k)
+
+        print("Search results")
+        for i, doc in enumerate(results, 1):
+            print(f"\n{i}. {doc.page_content}")
+        
+        # Similarity search with scores
+        score_threshold = 1.3
+
+        print(f"filtered search (threshold > {score_threshold})")
+        print("-"*40)
+
+        results_with_scores = vectorstore.similarity_search_with_score(
+            search_query,
+            k=5
+        )
+        relevant_results = [(doc, score) for doc, score in results_with_scores 
+                            if score <= score_threshold]
+        
+        if relevant_results:
+            for doc, score in relevant_results[:3]:
+                print(f"\n Score: {score:.3f}")
+                print(f"{doc.page_content[:100]}...")
+        else:
+            print("No results above threshold!")
+        
+        # Advanced search demonstrations
+        print("\n Semantic Magic Examples:")
+        print("-"*40)
+
+        test_searches = [
+            ("Can I bring my dog to work?", "dress code"),  # Should find dress code
+            ("How many days off do I get?", "vacation"),     # Should find vacation
+            ("retirement savings", "401k")                   # Should find 401k
+        ]
+
+        for query, expected_topic in test_searches:
+            results = vectorstore.similarity_search(query,k=1)
+            found_topic = expected_topic.lower() in results[0].page_content.lower()
+            status = "SUCCESS" if found_topic else "FAILURE"
+            print(f"{status} '{query}' - Found: {expected_topic}")
+
+    
+    print("Achived!")
+    print("="*40)
+    print("Built a search engine")
+    print("Search understands MEANING not keywords")
+    print("'work from home' finds 'remote work policy'")
+    print("ready for production deployment")
+
+if __name__ == "__main__":
+    build_search_engine()
+```
+
+output:
+```
+Semantic Search Implementation
+========================================
+Loading documents into Vector store...
+Vector store ready
+searching for : 'work from home policy'
+Returning top 3 results
+----------------------------------------
+Search results
+
+1. Remote work policy allows employees to work from home up to 3 days per week with manager approval.
+
+2. Work hours are flexible but core hours 10 AM to 3 PM are required.
+
+3. Health insurance covers employee and dependents with company paying 80% of premiums.
+filtered search (threshold > 1.3)
+----------------------------------------
+
+ Score: 0.707
+Remote work policy allows employees to work from home up to 3 days per week with manager approval....
+
+ Semantic Magic Examples:
+----------------------------------------
+FAILURE 'Can I bring my dog to work?' - Found: dress code
+SUCCESS 'How many days off do I get?' - Found: vacation
+SUCCESS 'retirement savings' - Found: 401k
+Achived!
+========================================
+Built a search engine
+Search understands MEANING not keywords
+'work from home' finds 'remote work policy'
+ready for production deployment
+```
+
+### RAG
+
+
+<img width="1204" height="577" alt="image" src="https://github.com/user-attachments/assets/61b600bf-6a48-47bd-8a76-f4f44bd16617" />
+
+It's possible that instead of searching through the entire 500GB database, AI assistant can fit them into their context window and generate output. This is called RAG.
+
+RAG follows 3 simple steps.
+Retrieval - This is how we convert document into embeddings and store them into vector database.
+<img width="1204" height="577" alt="image" src="https://github.com/user-attachments/assets/c65a5159-4196-4aca-8389-e370075a988f" />
+Here when you search "what's our remote work policy for international employees", the embeddings of this document gets compared with embeddings in the vector database. This is called Semantic search, instead of searching by the static keywords, the meaning and context of the query is searched against the existing dataset.
+<img width="1204" height="577" alt="image" src="https://github.com/user-attachments/assets/636e7bc5-0f47-4e03-a83d-83ed9a907fa3" />
+
+Augmented : This refers to the process of injecting the data retrieved from knowledge base into the prompt at runtime.
+<img width="1204" height="577" alt="image" src="https://github.com/user-attachments/assets/719366c8-cdee-4bfe-a385-ec343378093f" />
+
+Generation : This refers to the place where AI Assistant generates the response given the semantic relevant data retrieved from vector database. RAG helps to improve the response of LLM beyond it's training data.
+<img width="1204" height="577" alt="image" src="https://github.com/user-attachments/assets/2e8e1289-866a-4186-9208-fb7a729db45e" />
+
+Chunk strategy is different for each type of documents that gets stored in RAG. for example legal document chunking different than customer support documents.
+
+RAG Revolution :
+Remember your vector databases lab achivement ? 
+You built semantic search with 95% accuracy that finds "remote work policy" when someone searches "work from home"
+
+But the CEO wants More...
+CEO's new challenge :
+"Dont just FIND the document, ANSWER the question! want our system to say 'Yes, you can work 3 days from home' not just show me a policy document!"
+
+Today's Mission: Add AI Generation!
+Transform your semantic search into a complete RAG(Retrieval-Augmented Generation) system that:
+* RETRIEVES relevant documents( you built this!)
+* AUGMENTS with context
+* GENERATES perfect answers
+
+Environment setup :
+Installing RAG libraries
+* chromadb - Vector database(you know this!)
+* sentence-transformers - Embedding models
+* langchain - RAG framework
+* langchain-openai - OpenAI integration for LangChain
+* langchain-community - Vector store integrations
+* langchain-huggingface - HuggingFace embeddings
+* numpy - Vector mathematics
+
+Pre-configured :
+* OpenAI API proxy at OPENAI_API_BASE
+* Model: gpt-6-luna for generation
+
+What you mastered in Vector Databases Lab:
+* Embeddings - Text -> 384D vectors
+* ChromaDB - Vector storage & search
+* Chunking - Smart text splitting
+* Semantic search - 95% accuracy
+
+What's NEW today :
+* LLM Integration - gpt-6-luna power
+* Context Engineering - Smart context windows
+* Prompt templates - RAG magic formulas
+* Answer Generation - Complete responses
+
+Understanding Task1 : Foundation for RAG
+What You're Building :
+* ChromaDB Client: Your vector database to store document embeddings
+* Collection: A named container for organizing your TechCorp documents
+* Embedding model: Converts text into 384 dimensional vectors for semantic understanding
+
+Key Concept: This creates the infrastructure that RAG needs to store and retrieve document chunks based on meaning, not just keywords. Think of it as building the "brain's memory" where your AI will search for answers!
