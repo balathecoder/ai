@@ -847,3 +847,740 @@ Chunks:    [Chunk 1: Para1 + 20%Para2]
            [Chunk 3: 80%Para4 + Para5]
 ```
 Why paragraph-based? Preserves complete thoughts for better context in generation!
+
+#### Smart Document processing
+
+Process TechCorp documents
+The below code does the following :
+* Split the document text by double newlines
+* Calculate the overlap using the overlap ration
+* Add metadata using doc_file.name and category_dir.name
+
+Processing /root/techcorp-docs/ (policies, products, support)
+```
+#!/usr/bin/env python3
+"""
+Task 2: Smart Document Processing
+Implement paragraph-based chunking for better RAG context
+"""
+
+import os
+import chromadb
+from sentence_transformers import SentenceTransformer
+from pathlib import Path
+
+print("📄 Task 2: Smart Document Processing")
+print("=" * 50)
+
+# Initialize components from Task 1
+client = chromadb.PersistentClient(path="./chroma_db")
+collection = client.get_or_create_collection("techcorp_rag")
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+print("✅ Loaded vector store and embedding model")
+
+def smart_chunk_document(text, overlap_ratio=0.2):
+    """
+    Smart paragraph-based chunking with overlap
+    """
+    # TODO 1: Split document into paragraphs
+    # Hint: Use text.split("\n\n") to split by double newlines
+    paragraphs = text.split("\n\n")  # Replace ___ with "\n\n"
+
+    chunks = []
+    for i in range(len(paragraphs)):
+        chunk_parts = []
+
+        # Add current paragraph
+        chunk_parts.append(paragraphs[i])
+
+        # Add next paragraph overlap if exists
+        if i + 1 < len(paragraphs) and overlap_ratio > 0:
+            next_overlap = int(len(paragraphs[i+1]) * overlap_ratio)
+            if next_overlap > 0:
+                chunk_parts.append(paragraphs[i+1][:next_overlap])
+
+        # TODO 2: Calculate overlap characters (20% of previous paragraph)
+        # Hint: Use int(len(paragraphs[i-1]) * overlap_ratio)
+        if i > 0 and overlap_ratio > 0:
+            overlap_chars = int(len(paragraphs[i-1]) * overlap_ratio)  # Replace ___ with overlap_ratio
+            if overlap_chars > 0:
+                chunk_parts.insert(0, paragraphs[i-1][-overlap_chars:])
+
+        chunk = " ".join(chunk_parts)
+        chunks.append(chunk)
+
+    return chunks
+
+# Process documents
+doc_dir = Path("/root/techcorp-docs")
+total_chunks = 0
+docs_processed = 0
+
+for category_dir in doc_dir.iterdir():
+    if category_dir.is_dir():
+        print(f"\n📂 Processing {category_dir.name}:")
+
+        for doc_file in category_dir.glob("*.md"):
+            # TODO 3: Create metadata for document tracking
+            # Hint: Use doc_file.name for source, category_dir.name for section
+            metadata = {
+                "source": doc_file.name,  # Replace ___ with doc_file.name
+                "section": category_dir.name  # Replace ___ with category_dir.name
+            }
+
+            # Read and process document
+            with open(doc_file, "r") as f:
+                content = f.read()
+
+            # Chunk the document
+            chunks = smart_chunk_document(content)
+
+            # Store chunks in vector database
+            for i, chunk in enumerate(chunks):
+                chunk_id = f"{category_dir.name}_{doc_file.stem}_chunk_{i}"
+                embedding = model.encode(chunk).tolist()
+
+                collection.add(
+                    ids=[chunk_id],
+                    embeddings=[embedding],
+                    documents=[chunk],
+                    metadatas=[metadata]
+                )
+                total_chunks += 1
+
+            docs_processed += 1
+            print(f"   ✅ {doc_file.name}: {len(chunks)} chunks")
+
+print("\n" + "=" * 50)
+print("🎉 Document Processing Complete!")
+print(f"   - Documents processed: {docs_processed}")
+print(f"   - Total chunks created: {total_chunks}")
+print(f"   - Collection size: {collection.count()}")
+print("=" * 50)
+
+# Create marker file
+os.makedirs("/root/markers", exist_ok=True)
+with open("/root/markers/task2_processing_complete.txt", "w") as f:
+    f.write(f"TASK2_COMPLETE:DOCS={docs_processed},CHUNKS={total_chunks}")
+
+print("\n💡 Smart chunking preserves context for better generation!")
+print("\n✅ Task 2 completed!")
+```
+
+Output :
+```
+📄 Task 2: Smart Document Processing
+==================================================
+Loading weights: 100%|███████████████████████████| 103/103 [00:00<00:00, 14088.62it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+✅ Loaded vector store and embedding model
+
+📂 Processing meeting-notes:
+   ✅ q3-planning-meeting.md: 33 chunks
+   ✅ product-launch-review.md: 37 chunks
+
+📂 Processing employee-handbook:
+   ✅ remote-work-policy.md: 33 chunks
+   ✅ pet-policy.md: 18 chunks
+   ✅ benefits-overview.md: 27 chunks
+
+📂 Processing products:
+   ✅ datasync.md: 7 chunks
+   ✅ cloudpro.md: 9 chunks
+
+📂 Processing policies:
+   ✅ pet-policy.md: 5 chunks
+   ✅ vacation.md: 7 chunks
+   ✅ remote-work.md: 7 chunks
+
+📂 Processing support:
+   ✅ troubleshooting.md: 11 chunks
+   ✅ faq.md: 10 chunks
+
+📂 Processing product-specs:
+   ✅ datavault.md: 44 chunks
+   ✅ cloudsync-pro.md: 36 chunks
+
+📂 Processing customer-faqs:
+   ✅ general-faqs.md: 43 chunks
+
+==================================================
+🎉 Document Processing Complete!
+   - Documents processed: 15
+   - Total chunks created: 327
+   - Collection size: 327
+==================================================
+
+💡 Smart chunking preserves context for better generation!
+
+✅ Task 2 completed!
+```
+
+#### Add AI Generation Power
+
+LLM Configuration :
+* Model - gpt-6-luna
+* API Base : OPENAI_API_BASE
+* API Key : OPENAI_API_KEY
+
+Generation setting for RAG :
+* Temparature : 0.3 - Focused, factual answers
+* Max tokens : 500 - concise responses
+* Top P : 0.9 - Balanced creativity
+* System prompt : context aware
+
+RAG Flow Visulization (Part 1) :
+User Query : "Can i bring my dog?"
+RETRIEVE (Find docs) -> AUGMENT (add context) -> GENERATE(LLM Answer)
+Result : "Dogs are allowed on Fridays!"
+
+```
+#!/usr/bin/env python3
+"""
+Task 3: LLM Integration
+Configure the AI generation engine using pre-configured OpenAI API
+"""
+
+import os
+from langchain_openai import ChatOpenAI
+
+print("🤖 Task 3: LLM Integration")
+print("=" * 50)
+
+# Get environment variables
+api_base = os.getenv("OPENAI_API_BASE")
+api_key = os.getenv("OPENAI_API_KEY")
+
+# TODO 1: Initialize LangChain ChatOpenAI client
+# Hint: Use ChatOpenAI(api_key=api_key, base_url=api_base, model="gpt-6-luna")
+client = ChatOpenAI(
+    api_key=api_key,  # Replace ___ with api_key
+    base_url=api_base,  # Replace ___ with api_base
+    model="gpt-6-luna"  # Replace ___ with gpt-6-luna
+)
+
+print("✅ OpenAI client initialized")
+print(f"   Using API: {api_base}")
+
+# Test the LLM with a simple generation
+def test_generation():
+    """Test basic LLM generation"""
+
+    # TODO 2: Set temperature for focused answers
+    # Hint: Use 0.3 for deterministic responses
+    temperature = 0.3  # Replace ___ with 0.3
+
+    # TODO 3: Set max tokens for concise responses
+    # Hint: Use 500 to limit response length
+    max_tokens = 500  # Replace ___ with 500
+
+    # Update client with temperature and max_tokens
+    client.temperature = temperature
+    client.max_tokens = max_tokens
+
+    print(f"\n📝 Testing gpt-6-luna with temperature={temperature}")
+
+    # Create messages for the query
+    messages = [
+        {"role": "system", "content": "You are a helpful AI assistant."},
+        {"role": "user", "content": "What is RAG in AI? Answer in one sentence."}
+    ]
+
+    # Generate response using invoke method
+    response = client.invoke(messages)
+    answer = response.content
+
+    print(f"\n🤖 Test Response: {answer}")
+
+    return True
+
+# Run the test
+try:
+    success = test_generation()
+
+    print("\n" + "=" * 50)
+    print("🎉 LLM Integration Successful!")
+    print("   - Model: gpt-6-luna")
+    print("   - Temperature: 0.3 (focused)")
+    print("   - Max tokens: 500 (concise)")
+    print("   - LangChain integration ready for RAG!")
+    print("=" * 50)
+
+    # Create marker file
+    os.makedirs("/root/markers", exist_ok=True)
+    with open("/root/markers/task3_llm_complete.txt", "w") as f:
+        f.write("TASK3_COMPLETE:LLM_READY")
+
+except Exception as e:
+    print(f"\n❌ Error: {e}")
+    print("\n💡 Check that OPENAI_API_BASE and OPENAI_API_KEY are set!")
+
+print("\n💡 LLM ready to generate answers from retrieved context!")
+print("\n✅ Task 3 completed!")
+```
+
+output :
+```
+🤖 Task 3: LLM Integration
+==================================================
+✅ OpenAI client initialized
+   Using API: https://api.ai.kodekloud.com
+
+📝 Testing gpt-6-luna with temperature=0.3
+
+🤖 Test Response: RAG (retrieval-augmented generation) is an AI technique that retrieves relevant information from external sources and uses it to generate more accurate, context-aware responses.
+
+==================================================
+🎉 LLM Integration Successful!
+   - Model: gpt-6-luna
+   - Temperature: 0.3 (focused)
+   - Max tokens: 500 (concise)
+   - LangChain integration ready for RAG!
+==================================================
+
+💡 LLM ready to generate answers from retrieved context!
+
+✅ Task 3 completed!
+
+```
+
+The Secret RAG Prompt Formula
+System Prompt Template :
+"You are techcorp helpful AI assistant. Answer only based on the provided context.If the answer is not in the context, say: 'I dont have that information in the provided documents!'"
+```
+User Prompt Structure :
+```
+Context:
+  {retrieved_chunk_1}
+  {retrieved_chunk_2}
+  {retrieved_chunk_3}
+
+Question: {user_query}
+Answer
+```
+Context injection visulization :
+Retrieved documents(Top 3) :
+
+```
+#!/usr/bin/env python3
+"""
+Task 4: Prompt Engineering
+Build the RAG prompt template that ensures accurate, context-based answers
+"""
+
+import os
+from langchain_openai import ChatOpenAI
+
+print("📝 Task 4: Prompt Engineering")
+print("=" * 50)
+
+# Initialize LangChain ChatOpenAI client
+api_base = os.getenv("OPENAI_API_BASE")
+api_key = os.getenv("OPENAI_API_KEY")
+client = ChatOpenAI(
+    api_key=api_key,
+    base_url=api_base,
+    model="gpt-6-luna",
+    temperature=0.3,
+    max_tokens=200
+)
+
+print("✅ OpenAI client ready")
+
+def create_rag_prompt(context_chunks, user_question):
+    """Create the RAG prompt with context and question"""
+
+    # TODO 1: Complete the system prompt for context-based answers
+    # Hint: The AI should answer "ONLY" based on provided context
+    system_prompt = """You are TechCorp's helpful AI assistant.
+Answer ONLY based on the provided context.
+If the answer is not in the context, say: 'I don't have that information in the provided documents.'
+Be concise and accurate."""  # Replace ___ with "ONLY"
+
+    # TODO 2: Build context section from retrieved chunks
+    # Hint: Format each chunk as [Document N] followed by content
+    context_text = "Context from TechCorp documents:\n\n"
+    for i, chunk in enumerate(context_chunks, 1):
+        context_text += f"[Document {i}]\n{chunk}\n\n"  # Replace ___ with chunk
+
+    # TODO 3: Create the user prompt with context and question
+    # Hint: Include context_text and user_question
+    user_prompt = f"""
+{context_text}
+
+Question: {user_question}
+
+Answer:"""  # Replace ___ with user_question
+
+    return system_prompt, user_prompt
+
+# Test the prompt template
+def test_prompt_engineering():
+    """Test the prompt template with sample data"""
+
+    # Sample retrieved chunks
+    test_chunks = [
+        "TechCorp allows employees to work remotely up to 3 days per week. Core hours are 10 AM to 3 PM.",
+        "Remote work arrangements must be approved by your manager and documented with HR.",
+        "VPN is mandatory when accessing company resources from home."
+    ]
+
+    test_question = "How many days can I work from home?"
+
+    system_prompt, user_prompt = create_rag_prompt(test_chunks, test_question)
+
+    print("📋 System Prompt:")
+    print("-" * 40)
+    print(system_prompt)
+
+    print("\n📋 User Prompt (with context):")
+    print("-" * 40)
+    print(user_prompt[:500] + "..." if len(user_prompt) > 500 else user_prompt)
+
+    # Test with LangChain ChatOpenAI
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt}
+    ]
+
+    response = client.invoke(messages)
+    answer = response.content
+    print("\n🤖 Generated Answer:")
+    print("-" * 40)
+    print(answer)
+
+    return True
+
+# Run the test
+try:
+    success = test_prompt_engineering()
+
+    print("\n" + "=" * 50)
+    print("🎉 Prompt Engineering Complete!")
+    print("   - System prompt: Context-aware")
+    print("   - User prompt: Structured with context")
+    print("   - Answer: Based on provided documents")
+    print("   - Ready for complete RAG pipeline!")
+    print("=" * 50)
+
+    # Create marker file
+    os.makedirs("/root/markers", exist_ok=True)
+    with open("/root/markers/task4_prompt_complete.txt", "w") as f:
+        f.write("TASK4_COMPLETE:PROMPT_READY")
+
+except Exception as e:
+    print(f"\n❌ Error: {e}")
+
+print("\n💡 The RAG prompt formula ensures accurate, context-based answers!")
+print("\n✅ Task 4 completed!")
+```
+
+
+output :
+```
+📝 Task 4: Prompt Engineering
+==================================================
+✅ OpenAI client ready
+📋 System Prompt:
+----------------------------------------
+You are TechCorp's helpful AI assistant.
+Answer ONLY based on the provided context.
+If the answer is not in the context, say: 'I don't have that information in the provided documents.'
+Be concise and accurate.
+
+📋 User Prompt (with context):
+----------------------------------------
+
+Context from TechCorp documents:
+
+[Document 1]
+TechCorp allows employees to work remotely up to 3 days per week. Core hours are 10 AM to 3 PM.
+
+[Document 2]
+Remote work arrangements must be approved by your manager and documented with HR.
+
+[Document 3]
+VPN is mandatory when accessing company resources from home.
+
+
+
+Question: How many days can I work from home?
+
+Answer:
+
+🤖 Generated Answer:
+----------------------------------------
+You can work from home up to 3 days per week, with your manager’s approval and the arrangement documented with HR.
+
+==================================================
+🎉 Prompt Engineering Complete!
+   - System prompt: Context-aware
+   - User prompt: Structured with context
+   - Answer: Based on provided documents
+   - Ready for complete RAG pipeline!
+==================================================
+
+💡 The RAG prompt formula ensures accurate, context-based answers!
+
+✅ Task 4 completed!
+```
+
+Complete RAG pipeline :
+The complete pipeline flow :
+* User asks question
+* Convert to embedding(384D dimensions)
+* Search ChromaDB(semantic similarity)
+* Retrieve top 3 chunks(with metadata)
+* Build context prompt(system + context + query)
+* Generate with LLM(gpt-6-luna)
+* Return answer with sources
+
+Complete RAG Animation :
+"What are the remote work rules"
+
+\/ Embedding
+[0.2, -0.5, 0.8,..]
+
+\/ Vector Search
+ChromaDB: Find similar vectors
+
+RETRIEVE Top 3
+ * remote-policy.md
+ * handbook.md
+ * benefits.md
+
+\/ AUGMENT context
+System + Context + Query
+
+\/ LLM GENERATE
+"Based on TechCorp's remote work policy, you can work remotely up to 3 days per week. Core hours are 10AM to 3PM in your local timezone..."
+
+Sources: remote-policy.md
+
+```
+#!/usr/bin/env python3
+"""
+Task 5: Complete RAG Pipeline
+Wire everything together - Retrieve, Augment, Generate!
+"""
+
+import os
+import chromadb
+from sentence_transformers import SentenceTransformer
+from langchain_openai import ChatOpenAI
+
+print("🚀 Task 5: Complete RAG Pipeline")
+print("=" * 50)
+
+# Initialize all components
+client_db = chromadb.PersistentClient(path="./chroma_db")
+collection = client_db.get_or_create_collection("techcorp_rag")
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+api_base = os.getenv("OPENAI_API_BASE")
+api_key = os.getenv("OPENAI_API_KEY")
+client_llm = ChatOpenAI(
+    api_key=api_key,
+    base_url=api_base,
+    model="gpt-6-luna",
+    temperature=0.3,
+    max_tokens=500
+)
+
+print("✅ All components loaded")
+
+def rag_pipeline(user_question):
+    """Complete RAG pipeline: Retrieve → Augment → Generate"""
+
+    print(f"\n📝 Question: '{user_question}'")
+    print("-" * 50)
+
+    # Step 1: RETRIEVE
+    print("1️⃣ RETRIEVE: Converting to embedding...")
+    query_embedding = model.encode(user_question).tolist()
+
+    # TODO 1: Perform semantic search to find relevant chunks
+    # Hint: Use collection.query(query_embeddings=[...], n_results=3)
+    results = collection.query(
+        query_embeddings=[query_embedding],  # Replace ___ with query_embedding
+        n_results=3  # Replace ___ with 3
+    )
+
+    retrieved_chunks = results['documents'][0]
+    metadatas = results['metadatas'][0]
+
+    print(f"   ✅ Retrieved {len(retrieved_chunks)} relevant chunks")
+    for i, meta in enumerate(metadatas):
+        print(f"      - {meta['source']} ({meta['section']})")
+
+    # Step 2: AUGMENT
+    print("\n2️⃣ AUGMENT: Building context...")
+
+    # TODO 2: Define system prompt for context-aware answers
+    # Hint: Already complete - review the prompt below
+    system_prompt = """You are TechCorp's helpful AI assistant.
+Answer ONLY based on the provided context.
+If the answer is not in the context, say: 'I don't have that information in the provided documents.'"""
+
+    context_text = "Context from TechCorp documents:\n\n"
+    for i, chunk in enumerate(retrieved_chunks, 1):
+        context_text += f"[Document {i}]\n{chunk}\n\n"
+
+    # TODO 3: Complete the user prompt with question
+    # Hint: Add user_question after "Question:"
+    user_prompt = f"{context_text}\nQuestion: {user_question}\n\nAnswer:"  # Replace ___ with user_question
+
+    print("   ✅ Context prepared with retrieved documents")
+
+    # Step 3: GENERATE
+    print("\n3️⃣ GENERATE: Creating answer...")
+
+    # TODO 4: Create messages for LLM with system and user prompts
+    # Hint: Use system_prompt and user_prompt
+    messages = [
+        {"role": "system", "content": system_prompt},  # Replace ___ with system_prompt
+        {"role": "user", "content": user_prompt}     # Replace ___ with user_prompt
+    ]
+
+    response = client_llm.invoke(messages)
+    answer = response.content
+
+    # TODO 5: Format response with source citations
+    # Hint: Use ', '.join(unique_sources) to list sources
+    sources = [meta['source'] for meta in metadatas]
+    unique_sources = list(set(sources))
+
+    final_response = f"{answer}\n\n📎 Sources: {', '.join(unique_sources)}"  # Replace ___ with unique_sources
+
+    return final_response
+
+# Test the complete pipeline
+def test_rag_pipeline():
+    """Test with sample questions"""
+
+    test_questions = [
+        "Can I bring my dog to the office?",
+        "How many vacation days do I get?",
+        "What is the remote work policy?"
+    ]
+
+    for question in test_questions:
+        answer = rag_pipeline(question)
+        print("\n" + "=" * 50)
+        print("💬 ANSWER:")
+        print(answer)
+        print("=" * 50)
+
+# Run the test
+try:
+    # First ensure we have documents in the database
+    if collection.count() == 0:
+        print("\n⚠️ No documents in database. Please run Task 2 first!")
+    else:
+        print(f"\n📚 Database has {collection.count()} chunks ready")
+        test_rag_pipeline()
+
+        print("\n" + "=" * 50)
+        print("🎉 RAG Pipeline Complete!")
+        print("   - Retrieval: Semantic search working")
+        print("   - Augmentation: Context injection ready")
+        print("   - Generation: LLM producing answers")
+        print("   - Citations: Sources included")
+        print("=" * 50)
+
+        # Create marker file
+        os.makedirs("/root/markers", exist_ok=True)
+        with open("/root/markers/task5_rag_complete.txt", "w") as f:
+            f.write("TASK5_COMPLETE:RAG_PIPELINE_READY")
+
+except Exception as e:
+    print(f"\n❌ Error: {e}")
+
+print("\n🎯 You've built a complete RAG system - from search to answers!")
+print("\n✅ Task 5 completed!")
+```
+
+output :
+```
+🚀 Task 5: Complete RAG Pipeline
+==================================================
+Loading weights: 100%|███████████████| 103/103 [00:00<00:00, 15591.08it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+✅ All components loaded
+
+📚 Database has 327 chunks ready
+
+📝 Question: 'Can I bring my dog to the office?'
+--------------------------------------------------
+1️⃣ RETRIEVE: Converting to embedding...
+   ✅ Retrieved 3 relevant chunks
+      - pet-policy.md (employee-handbook)
+      - pet-policy.md (policies)
+      - pet-policy.md (employee-handbook)
+
+2️⃣ AUGMENT: Building context...
+   ✅ Context prepared with retrieved documents
+
+3️⃣ GENERATE: Creating answer...
+
+==================================================
+💬 ANSWER:
+Yes. Well-behaved dogs are welcome in the office on Fridays.
+
+📎 Sources: pet-policy.md
+==================================================
+
+📝 Question: 'How many vacation days do I get?'
+--------------------------------------------------
+1️⃣ RETRIEVE: Converting to embedding...
+   ✅ Retrieved 3 relevant chunks
+      - vacation.md (policies)
+      - vacation.md (policies)
+      - benefits-overview.md (employee-handbook)
+
+2️⃣ AUGMENT: Building context...
+   ✅ Context prepared with retrieved documents
+
+3️⃣ GENERATE: Creating answer...
+
+==================================================
+💬 ANSWER:
+The documents give different amounts: one says full-time employees receive **20 vacation days per year**, while another lists PTO by tenure: **15 days for years 0–2, 20 for years 3–5, and 25 for years 6+**. I can’t determine which applies to you from the provided information.
+
+📎 Sources: benefits-overview.md, vacation.md
+==================================================
+
+📝 Question: 'What is the remote work policy?'
+--------------------------------------------------
+1️⃣ RETRIEVE: Converting to embedding...
+   ✅ Retrieved 3 relevant chunks
+      - q3-planning-meeting.md (meeting-notes)
+      - remote-work-policy.md (employee-handbook)
+      - remote-work.md (policies)
+
+2️⃣ AUGMENT: Building context...
+   ✅ Context prepared with retrieved documents
+
+3️⃣ GENERATE: Creating answer...
+
+==================================================
+💬 ANSWER:
+The documents indicate that TechCorp is expanding its remote work benefit and has a hybrid work schedule, but they don’t include the policy details. I don't have that information in the provided documents.
+
+📎 Sources: remote-work.md, remote-work-policy.md, q3-planning-meeting.md
+==================================================
+
+==================================================
+🎉 RAG Pipeline Complete!
+   - Retrieval: Semantic search working
+   - Augmentation: Context injection ready
+   - Generation: LLM producing answers
+   - Citations: Sources included
+==================================================
+
+🎯 You've built a complete RAG system - from search to answers!
+
+✅ Task 5 completed!
+
+```
