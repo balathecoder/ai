@@ -737,3 +737,113 @@ What You're Building :
 * Embedding model: Converts text into 384 dimensional vectors for semantic understanding
 
 Key Concept: This creates the infrastructure that RAG needs to store and retrieve document chunks based on meaning, not just keywords. Think of it as building the "brain's memory" where your AI will search for answers!
+
+```
+#!/usr/bin/env python3
+"""
+Task 1: Environment & Vector Store Setup
+Bridge your Vector Databases Lab knowledge to create the foundation for RAG
+"""
+
+import os
+import chromadb
+from sentence_transformers import SentenceTransformer
+
+print("🔧 Task 1: Setting up Vector Store for RAG")
+print("=" * 50)
+
+# TODO 1: Initialize ChromaDB client for persistent storage
+# Hint: Use chromadb.PersistentClient(path="./chroma_db")
+client = chromadb.PersistentClient(path="./chroma_db")  # Replace ___ with "./chroma_db"
+
+print("✅ ChromaDB client initialized")
+
+# TODO 2: Create or get collection named "techcorp_rag"
+# Hint: Use client.get_or_create_collection(name="techcorp_rag")
+collection = client.get_or_create_collection(name="techcorp_rag")  # Replace ___ with "techcorp_rag"
+
+print(f"✅ Collection '{collection.name}' ready")
+
+# TODO 3: Initialize embedding model for 384-dimension vectors
+# Hint: Use SentenceTransformer("all-MiniLM-L6-v2")
+model = SentenceTransformer("all-MiniLM-L6-v2")  # Replace ___ with "all-MiniLM-L6-v2"
+
+print("✅ Embedding model loaded")
+
+# Test the setup
+test_text = "Testing RAG setup"
+test_embedding = model.encode(test_text)
+print(f"✅ Test embedding created: {len(test_embedding)} dimensions")
+
+# Verify everything works
+print("\n" + "=" * 50)
+print("🎉 SUCCESS! Your vector store is ready for RAG!")
+print(f"   - ChromaDB initialized")
+print(f"   - Collection: {collection.name}")
+print(f"   - Embedding model: all-MiniLM-L6-v2")
+print(f"   - Vector dimensions: {len(test_embedding)}")
+print("=" * 50)
+
+# Create marker file
+os.makedirs("/root/markers", exist_ok=True)
+with open("/root/markers/task1_setup_complete.txt", "w") as f:
+    f.write("TASK1_COMPLETE")
+
+print("\n💡 Remember: You learned this in Vector Databases Lab - now applying it for RAG!")
+print("\n✅ Task 1 completed!")
+```
+
+output :
+```
+ python task_1_setup_vectorstore.py 
+🔧 Task 1: Setting up Vector Store for RAG
+==================================================
+✅ ChromaDB client initialized
+✅ Collection 'techcorp_rag' ready
+modules.json: 100%|██████████████████████| 349/349 [00:00<00:00, 2.27MB/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+config_sentence_transformers.json: 100%|██| 116/116 [00:00<00:00, 758kB/s]
+README.md: 100%|█████████████████████| 10.5k/10.5k [00:00<00:00, 25.3MB/s]
+sentence_bert_config.json: 100%|████████| 53.0/53.0 [00:00<00:00, 463kB/s]
+config.json: 100%|███████████████████████| 612/612 [00:00<00:00, 3.64MB/s]
+model.safetensors: downloading bytes: ████████████████| 85.0MB, 7.84MB/s  
+model.safetensors: reconstructing file: 100%|█| 90.9MB / 90.9MB, 8.60MB/s 
+Loading weights: 100%|███████████████| 103/103 [00:00<00:00, 11915.31it/s]
+tokenizer_config.json: 100%|█████████████| 350/350 [00:00<00:00, 2.13MB/s]
+vocab.txt: 100%|███████████████████████| 232k/232k [00:00<00:00, 82.7MB/s]
+tokenizer.json: 100%|███████████████████| 466k/466k [00:00<00:00, 162MB/s]
+special_tokens_map.json: 100%|███████████| 112/112 [00:00<00:00, 1.20MB/s]
+config.json: 100%|███████████████████████| 190/190 [00:00<00:00, 1.64MB/s]
+✅ Embedding model loaded
+✅ Test embedding created: 384 dimensions
+
+==================================================
+🎉 SUCCESS! Your vector store is ready for RAG!
+   - ChromaDB initialized
+   - Collection: techcorp_rag
+   - Embedding model: all-MiniLM-L6-v2
+   - Vector dimensions: 384
+==================================================
+
+💡 Remember: You learned this in Vector Databases Lab - now applying it for RAG!
+
+✅ Task 1 completed!
+
+root@controlplane ~/code via 🐍 v3.12.3 (venv) ➜  
+```
+
+#### Advanced Chunking for RAG
+Evolution from Vector Databases Lab:
+Vector Databases Lab Strategy: Fixed 500 chars, 100 char overlap
+RAG Strategy: Paragraph-based, semantic boundaries
+Smart Chunking visualization:
+```
+Document: [=========================================]
+           ↓ Split by paragraphs
+Paragraphs: [Para 1] [Para 2] [Para 3] [Para 4]
+           ↓ Add 20% overlap
+Chunks:    [Chunk 1: Para1 + 20%Para2]
+           [Chunk 2: 80%Para2 + Para3 + 20%Para4]
+           [Chunk 3: 80%Para4 + Para5]
+```
+Why paragraph-based? Preserves complete thoughts for better context in generation!
